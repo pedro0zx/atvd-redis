@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cache Redis - Teste de Performance</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .subtitle {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.3);
+        }
+
+        .card h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .card h3 {
+            color: #333;
+            margin-top: 15px;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+        }
+
+        .button {
+            display: inline-block;
+            padding: 10px 20px;
+            margin: 5px 5px 5px 0;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.95em;
+            transition: background 0.3s;
+        }
+
+        .button:hover {
+            background: #764ba2;
+        }
+
+        .button.secondary {
+            background: #6c757d;
+        }
+
+        .button.secondary:hover {
+            background: #5a6268;
+        }
+
+        .button.danger {
+            background: #dc3545;
+        }
+
+        .button.danger:hover {
+            background: #c82333;
+        }
+
+        .result {
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding: 12px;
+            margin-top: 10px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .result.success {
+            border-left-color: #28a745;
+            background: #d4edda;
+        }
+
+        .result.error {
+            border-left-color: #dc3545;
+            background: #f8d7da;
+        }
+
+        .stat {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .stat:last-child {
+            border-bottom: none;
+        }
+
+        .stat-label {
+            font-weight: 500;
+            color: #333;
+        }
+
+        .stat-value {
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .cache-status {
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .cache-status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .cache-status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .tab {
+            padding: 10px 15px;
+            cursor: pointer;
+            border: none;
+            background: none;
+            color: #666;
+            font-weight: 500;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s;
+        }
+
+        .tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .input-group {
+            margin-bottom: 10px;
+        }
+
+        input[type="text"],
+        input[type="number"] {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 0.95em;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .comparison {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .comparison-item {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .comparison-item h4 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .comparison-time {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #333;
+            margin: 10px 0;
+        }
+
+        .improvement {
+            background: #d4edda;
+            color: #155724;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+
+            h1 {
+                font-size: 1.8em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>⚡ Cache Redis</h1>
+            <p class="subtitle">Teste de Performance e Otimização</p>
+        </header>
+
+        <div class="content">
+            <!-- CARD 1: STATUS -->
+            <div class="card">
+                <h2>📊 Status do Sistema</h2>
+                <div id="cacheStatus" class="cache-status disconnected">Verificando...</div>
+                <button class="button" onclick="checkCacheStatus()">Atualizar Status</button>
+                <div id="statusResult"></div>
+            </div>
+
+            <!-- CARD 2: TESTES -->
+            <div class="card">
+                <h2>🧪 Testes Manuais</h2>
+                <div class="tabs">
+                    <button class="tab active" onclick="switchTab('test-no-cache')">Sem Cache</button>
+                    <button class="tab" onclick="switchTab('test-with-cache')">Com Cache</button>
+                </div>
+
+                <div id="test-no-cache" class="tab-content active">
+                    <h3>Requisição SEM Cache</h3>
+                    <div class="input-group">
+                        <label>ID da Imagem:</label>
+                        <input type="number" id="imageIdNoCache" value="1" min="1">
+                    </div>
+                    <button class="button" onclick="testNoCache()">Testar Sem Cache</button>
+                    <div id="noCacheResult"></div>
+                </div>
+
+                <div id="test-with-cache" class="tab-content">
+                    <h3>Requisição COM Cache</h3>
+                    <div class="input-group">
+                        <label>ID da Imagem:</label>
+                        <input type="number" id="imageIdWithCache" value="1" min="1">
+                    </div>
+                    <button class="button" onclick="testWithCache()">Testar Com Cache</button>
+                    <div id="withCacheResult"></div>
+                </div>
+            </div>
+
+            <!-- CARD 3: COMPARAÇÃO -->
+            <div class="card">
+                <h2>📈 Comparação</h2>
+                <button class="button" onclick="runComparison()">Executar Comparação</button>
+                <div id="comparisonResult"></div>
+            </div>
+
+            <!-- CARD 4: GERENCIAMENTO -->
+            <div class="card">
+                <h2>🔧 Gerenciamento</h2>
+                <h3>Cache</h3>
+                <button class="button danger" onclick="clearCache()">Limpar Cache</button>
+                <div id="cacheManagementResult"></div>
+
+                <h3 style="margin-top: 20px;">Imagens</h3>
+                <button class="button secondary" onclick="listImages()">Listar Imagens</button>
+                <div id="imagesResult"></div>
+            </div>
+
+            <!-- CARD 5: ESTATÍSTICAS -->
+            <div class="card">
+                <h2>📊 Estatísticas da Aplicação</h2>
+                <button class="button" onclick="getStats()">Atualizar Estatísticas</button>
+                <div id="statsResult"></div>
+            </div>
+
+            <!-- CARD 6: LOGS -->
+            <div class="card">
+                <h2>📋 Logs de Requisições</h2>
+                <button class="button secondary" onclick="clearLogs()">Limpar Logs</button>
+                <div id="logsResult" class="result" style="height: 250px;">
+                    <p style="color: #999;">Os logs aparecerão aqui...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variáveis globais
+        let logs = [];
+
+        // Alternar abas
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // Adicionar log
+        function addLog(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            logs.unshift(`[${timestamp}] ${message}`);
+            updateLogsDisplay();
+        }
+
+        // Atualizar display de logs
+        function updateLogsDisplay() {
+            const logsDiv = document.getElementById('logsResult');
+            if (logs.length === 0) {
+                logsDiv.innerHTML = '<p style="color: #999;">Nenhum log ainda...</p>';
+            } else {
+                logsDiv.innerHTML = logs.map(log => `<div>${log}</div>`).join('');
+            }
+        }
+
+        // Limpar logs
+        function clearLogs() {
+            logs = [];
+            updateLogsDisplay();
+            addLog('Logs limpos');
+        }
+
+        // Verificar status do cache
+        async function checkCacheStatus() {
+            try {
+                const response = await fetch('/api/cache/status');
+                const data = await response.json();
+
+                const statusDiv = document.getElementById('cacheStatus');
+                const resultDiv = document.getElementById('statusResult');
+
+                if (data.redisConnected) {
+                    statusDiv.textContent = '✓ Redis Conectado';
+                    statusDiv.className = 'cache-status connected';
+                } else {
+                    statusDiv.textContent = '✗ Redis Desconectado';
+                    statusDiv.className = 'cache-status disconnected';
+                }
+
+                resultDiv.innerHTML = `
+                    <div class="result">
+                        <strong>Status:</strong> ${data.status}<br>
+                        <strong>Mensagem:</strong> ${data.message}
+                    </div>
+                `;
+
+                addLog(`Status verificado: ${data.status}`, 'info');
+            } catch (err) {
+                addLog(`Erro ao verificar status: ${err.message}`, 'error');
+                document.getElementById('statusResult').innerHTML = `
+                    <div class="result error">Erro: ${err.message}</div>
+                `;
+            }
+        }
+
+        // Testar sem cache
+        async function testNoCache() {
+            const id = document.getElementById('imageIdNoCache').value;
+            const resultDiv = document.getElementById('noCacheResult');
+            resultDiv.innerHTML = '<div class="loading"></div> Testando...';
+
+            try {
+                const start = Date.now();
+                const response = await fetch(`/api/image/${id}/no-cache`);
+                const time = Date.now() - start;
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <div class="result success">
+                            <strong>✓ Sucesso</strong><br>
+                            Arquivo: ${data.data.filename}<br>
+                            Tamanho: ${data.data.size} bytes<br>
+                            <strong>Tempo de Resposta: ${time}ms</strong><br>
+                            Cache: ${data.cache}
+                        </div>
+                    `;
+                    addLog(`GET /image/${id}/no-cache - ${time}ms`, 'success');
+                } else {
+                    resultDiv.innerHTML = `<div class="result error">Erro: ${data.error}</div>`;
+                    addLog(`GET /image/${id}/no-cache - Erro: ${data.error}`, 'error');
+                }
+            } catch (err) {
+                resultDiv.innerHTML = `<div class="result error">Erro: ${err.message}</div>`;
+                addLog(`GET /image/${id}/no-cache - ${err.message}`, 'error');
+            }
+        }
+
+        // Testar com cache
+        async function testWithCache() {
+            const id = document.getElementById('imageIdWithCache').value;
+            const resultDiv = document.getElementById('withCacheResult');
+            resultDiv.innerHTML = '<div class="loading"></div> Testando...';
+
+            try {
+                const start = Date.now();
+                const response = await fetch(`/api/image/${id}/with-cache`);
+                const time = Date.now() - start;
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <div class="result success">
+                            <strong>✓ Sucesso</strong><br>
+                            Arquivo: ${data.data.filename}<br>
+                            Tamanho: ${data.data.size} bytes<br>
+                            <strong>Tempo de Resposta: ${time}ms</strong><br>
+                            Cache: <strong style="color: ${data.cache === 'HIT' ? 'green' : 'orange'}">${data.cache}</strong>
+                        </div>
+                    `;
+                    addLog(`GET /image/${id}/with-cache - ${time}ms - ${data.cache}`, 'success');
+                } else {
+                    resultDiv.innerHTML = `<div class="result error">Erro: ${data.error}</div>`;
+                    addLog(`GET /image/${id}/with-cache - Erro: ${data.error}`, 'error');
+                }
+            } catch (err) {
+                resultDiv.innerHTML = `<div class="result error">Erro: ${err.message}</div>`;
+                addLog(`GET /image/${id}/with-cache - ${err.message}`, 'error');
+            }
+        }
+
+        // Comparação rápida (5 requisições de cada tipo)
+        async function runComparison() {
+            const resultDiv = document.getElementById('comparisonResult');
+            resultDiv.innerHTML = '<div class="loading"></div> Executando comparação...';
+
+            try {
+                // Primeiro, limpar o cache
+                await fetch('/api/cache/clear', { method: 'POST' });
+
+                // Teste sem cache
+                let noCacheTimes = [];
+                for (let i = 0; i < 5; i++) {
+                    const start = Date.now();
+                    await fetch('/api/image/1/no-cache');
+                    noCacheTimes.push(Date.now() - start);
+                }
+
+                // Teste com cache (primeira requisição miss, depois hits)
+                let withCacheTimes = [];
+                for (let i = 0; i < 5; i++) {
+                    const start = Date.now();
+                    await fetch('/api/image/1/with-cache');
+                    withCacheTimes.push(Date.now() - start);
+                }
+
+                const avgNoCache = Math.round(noCacheTimes.reduce((a, b) => a + b) / noCacheTimes.length);
+                const avgWithCache = Math.round(withCacheTimes.reduce((a, b) => a + b) / withCacheTimes.length);
+                const improvement = Math.round(((avgNoCache - avgWithCache) / avgNoCache) * 100);
+
+                resultDiv.innerHTML = `
+                    <div class="comparison">
+                        <div class="comparison-item">
+                            <h4>Sem Cache</h4>
+                            <div class="comparison-time">${avgNoCache}ms</div>
+                            <small>Média de 5 requisições</small>
+                        </div>
+                        <div class="comparison-item">
+                            <h4>Com Cache</h4>
+                            <div class="comparison-time">${avgWithCache}ms</div>
+                            <small>Média de 5 requisições</small>
+                        </div>
+                    </div>
+                    <div class="improvement">🚀 Melhoria: ${improvement}%</div>
+                `;
+
+                addLog(`Comparação executada - Melhoria: ${improvement}%`, 'success');
+            } catch (err) {
+                resultDiv.innerHTML = `<div class="result error">Erro: ${err.message}</div>`;
+                addLog(`Comparação - Erro: ${err.message}`, 'error');
+            }
+        }
+
+        // Limpar cache
+        async function clearCache() {
+            const resultDiv = document.getElementById('cacheManagementResult');
+            resultDiv.innerHTML = '<div class="loading"></div> Limpando cache...';
+
+            try {
+                const response = await fetch('/api/cache/clear', { method: 'POST' });
+                const data = await response.json();
+
+                if (data.success) {
+                    resultDiv.innerHTML = `<div class="result success">✓ ${data.message}</div>`;
+                    addLog('Cache limpo com sucesso', 'success');
+                } else {
+                    resultDiv.innerHTML = `<div class="result error">Erro: ${data.error}</div>`;
+                    addLog(`Erro ao limpar cache: ${data.error}`, 'error');
+                }
+            } catch (err) {
+                resultDiv.innerHTML = `<div class="result error">Erro: ${err.message}</div>`;
+                addLog(`Limpar cache - ${err.message}`, 'error');
+            }
+        }
+
+        // Listar imagens
+        async function listImages() {
+            const resultDiv = document.getElementById('imagesResult');
+            resultDiv.innerHTML = '<div class="loading"></div> Buscando imagens...';
+
+            try {
+                const response = await fetch('/api/images/list');
+                const data = await response.json();
+
+                if (data.success) {
+                    let html = `<div class="result success">
+                        <strong>Total de imagens: ${data.total}</strong><br>
+                        <strong>Fonte: ${data.source}</strong><br>
+                        <strong>Tempo: ${data.responseTime}</strong><br><br>`;
+
+                    data.data.forEach((img, idx) => {
+                        html += `${idx + 1}. ${img.filename} - ${img.description}<br>`;
+                    });
+
+                    html += '</div>';
+                    resultDiv.innerHTML = html;
+                    addLog(`Listagem de imagens - ${data.total} encontradas (${data.source}) - ${data.responseTime}`, 'success');
+                }
+            } catch (err) {
+                resultDiv.innerHTML = `<div class="result error">Erro: ${err.message}</div>`;
+                addLog(`Listar imagens - ${err.message}`, 'error');
+            }
+        }
+
+        // Obter estatísticas
+        async function getStats() {
+            const resultDiv = document.getElementById('statsResult');
+            resultDiv.innerHTML = '<div class="loading"></div> Carregando...';
+
+            try {
+                const response = await fetch('/api/stats');
+                const data = await response.json();
+
+                resultDiv.innerHTML = `
+                    <div class="result">
+                        <div class="stat">
+                            <span class="stat-label">Total de Requisições:</span>
+                            <span class="stat-value">${data.totalRequests}</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Cache Hits:</span>
+                            <span class="stat-value">${data.cacheHits}</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Cache Misses:</span>
+                            <span class="stat-value">${data.cacheMisses}</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Taxa de Acerto:</span>
+                            <span class="stat-value">${data.hitRate}</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Tempo Médio (Com Cache):</span>
+                            <span class="stat-value">${data.averageResponseTimeWithCache}</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Tempo Médio (Sem Cache):</span>
+                            <span class="stat-value">${data.averageResponseTimeWithoutCache}</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Melhoria de Performance:</span>
+                            <span class="stat-value">${data.performanceImprovement}</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Redis Conectado:</span>
+                            <span class="stat-value">${data.redisConnected ? '✓ Sim' : '✗ Não'}</span>
+                        </div>
+                    </div>
+                `;
+
+                addLog('Estatísticas atualiz', 'success');
+            } catch (err) {
+                resultDiv.innerHTML = `<div class="result error">Erro: ${err.message}</div>`;
+                addLog(`Estatísticas - ${err.message}`, 'error');
+            }
+        }
+
+        // Verificar status ao carregar a página
+        window.addEventListener('load', () => {
+            checkCacheStatus();
+            getStats();
+            addLog('Página carregada');
+        });
+    </script>
+</body>
+</html>
