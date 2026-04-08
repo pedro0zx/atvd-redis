@@ -4,40 +4,81 @@ require('dotenv').config();
 let redisClient = null;
 let isConnected = false;
 let connectionType = 'none';
+let hasShownConnectionError = false;
 
-// Conectar ao Redis Local
 const connectRedis = async () => {
   if (isConnected) return redisClient;
   
   try {
-    console.log('⏳ Conectando ao Redis local (localhost:6379)...');
+    let redisConfig;
     
-    const redisConfig = {
-      host: process.env.REDIS_HOST || 'localhost',
-      port: parseInt(process.env.REDIS_PORT) || 6379,
-      socket: {
-        reconnectStrategy: (retries) => Math.min(retries * 50, 500)
-      }
-    };
+    // Verificar se há REDIS_URL (Redis Cloud)
+    if (process.env.REDIS_URL) {
+      console.log('⏳ Conectando ao Redis Cloud...');
+      redisConfig = {
+        url: process.env.REDIS_URL,
+        socket: {
+          connectTimeout: 5000
+        }
+      };
+    } else {
+      // Caso contrário, usar localhost
+      console.log('⏳ Conectando ao Redis local (localhost:6379)...');
+      redisConfig = {
+        host: process.env.REDIS_HOST || 'localhost',
+        port: parseInt(process.env.REDIS_PORT) || 6379,
+        socket: {
+          reconnectStrategy: false,  // Desabilitar reconexão automática para evitar loop
+          connectTimeout: 5000
+        }
+      };
 
-    // Se houver usuário/senha, adiciona autenticação
-    if (process.env.REDIS_USER && process.env.REDIS_PASSWORD) {
-      redisConfig.username = process.env.REDIS_USER;
-      redisConfig.password = process.env.REDIS_PASSWORD;
+      // Se houver usuário/senha, adiciona autenticação
+      if (process.env.REDIS_USER && process.env.REDIS_PASSWORD) {
+        redisConfig.username = process.env.REDIS_USER;
+        redisConfig.password = process.env.REDIS_PASSWORD;
+      }
     }
 
     redisClient = redis.createClient(redisConfig);
 
-    redisClient.on('error', (err) => console.log('Redis Error:', err.message));
+    // Listener de erro com proteção contra loop
+    redisClient.on('error', (err) => {
+      if (!hasShownConnectionError) {
+        hasShownConnectionError = true;
+        console.error('❌ Erro Redis:', err.message);
+      }
+    });
     
     await redisClient.connect();
     isConnected = true;
-    connectionType = 'local';
-    console.log('✓ Conectado ao Redis local com sucesso!');
+    connectionType = process.env.REDIS_URL ? 'cloud' : 'local';
+    hasShownConnectionError = false;
+    console.log('✓ Conectado ao Redis com sucesso!');
     return redisClient;
   } catch (err) {
-    console.log('⚠ Erro ao conectar no Redis:', err.message);
-    console.log('⚠ Cache será desabilitado - continuando sem Redis');
+    if (!hasShownConnectionError) {
+      hasShownConnectionError = true;
+      console.log('⚠ Redis não disponível: ' + err.message);
+      console.log('');
+      console.log('📝 Para usar Redis, escolha uma opção:');
+      console.log('');
+      console.log('🌐 OPÇÃO 1: Redis Cloud (Recomendado - sem instalar)');
+      console.log('   1. Acesse: https://redis.io/try-free/');
+      console.log('   2. Crie uma conta gratuita');
+      console.log('   3. Copie a URL de conexão');
+      console.log('   4. Cole no .env em REDIS_URL');
+      console.log('');
+      console.log('💻 OPÇÃO 2: Redis Local');
+      console.log('   - Windows: https://github.com/microsoftarchive/redis/releases');
+      console.log('   - Ou use WSL: wsl redis-server');
+      console.log('');
+      console.log('🐳 OPÇÃO 3: Docker');
+      console.log('   docker run -d -p 6379:6379 redis:latest');
+      console.log('');
+      console.log('⚡ A aplicação vai funcionar normalmente sem cache por enquanto!');
+      console.log('');
+    }
     isConnected = false;
     connectionType = 'none';
     return null;
